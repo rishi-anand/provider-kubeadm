@@ -1,10 +1,23 @@
-#!/bin/bash
+#!/bin/sh
 
-exec   > >(tee -ia /var/log/kube-init.log)
-exec  2> >(tee -ia /var/log/kube-init.log >& 2)
-exec 19>> /var/log/kube-init.log
+# POSIX-compliant logging setup: redirect stdout/stderr through tee using a FIFO
+LOG_FILE=/var/log/kube-init.log
+PIPE=/tmp/kube-init.$\.pipe
 
-export BASH_XTRACEFD="19"
+# Create FIFO if it doesn't exist
+[ -p "$PIPE" ] || mkfifo "$PIPE"
+
+# Start tee in background to write logs to file while echoing to console
+tee -ia "$LOG_FILE" < "$PIPE" &
+TEE_PID=$!
+
+# Redirect all output to the FIFO
+exec > "$PIPE"
+exec 2>&1
+
+# Ensure cleanup of background tee and FIFO
+trap 'kill "$TEE_PID" 2>/dev/null; rm -f "$PIPE"' EXIT
+
 set -ex
 
 root_path=$1
